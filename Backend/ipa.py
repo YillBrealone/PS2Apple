@@ -13,6 +13,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from game_art import make_game_art
+
 IOS = 2
 ARM64 = 0x0100000C
 MH_OBJECT = 1
@@ -22,18 +24,40 @@ DOWNHILL_UI = b"PS2AppleDownhillUI-v1\0"
 FRONTENDS = {"shared": SHARED_UI, "downhill": DOWNHILL_UI}
 
 
-def stage_ps2apple_icon(app: Path, min_ios: str, *, platform: str = "iphoneos") -> None:
+def stage_game_info(info: dict, title: str, region: str, serial: str) -> None:
+    """Set iOS-visible title fields and namespaced sideload metadata."""
+    title = title.strip()
+    region = region.strip() or "PS2"
+    serial = serial.strip()
+    if not title:
+        raise ValueError("The game title for sideload metadata cannot be empty.")
+    info["CFBundleDisplayName"] = title
+    info["CFBundleName"] = title
+    info["CFBundleGetInfoString"] = " · ".join(value for value in (title, region, serial) if value)
+    info["PS2AppleGameTitle"] = title
+    info["PS2AppleGameRegion"] = region
+    if serial:
+        info["PS2AppleGameSerial"] = serial
+
+
+def stage_ps2apple_icon(app: Path, min_ios: str, *, title: str | None = None, region: str = "",
+                        serial: str = "", platform: str = "iphoneos") -> None:
     if app.is_symlink() or any(path.is_symlink() for path in app.rglob("*")):
         raise ValueError("The staged iOS app must not contain symbolic links.")
     info_path = app / "Info.plist"
     with info_path.open("rb") as stream:
         info = plistlib.load(stream)
-    icon = Path(__file__).resolve().parent / "ios/PS2AppleIcon.png"
+    title = (title or info.get("CFBundleDisplayName") or app.stem).strip()
+    stage_game_info(info, title, region, serial)
+    region = info["PS2AppleGameRegion"]
+    serial = info.get("PS2AppleGameSerial", "")
     name = "PS2AppleAppIcon"
     old_icon_name = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName")
     existing_catalog = (app / "Assets.car").exists() and old_icon_name != name
     with tempfile.TemporaryDirectory(prefix="ps2apple-icon-", dir=app.parent) as temporary:
         stage = Path(temporary)
+        icon = stage / "GameIcon.png"
+        make_game_art(title, region, serial, icon)
         assets = stage / "Brand.xcassets"
         icon_set = assets / f"{name}.appiconset"
         icon_set.mkdir(parents=True)
@@ -55,7 +79,7 @@ def stage_ps2apple_icon(app: Path, min_ios: str, *, platform: str = "iphoneos") 
         for file in compiled.iterdir():
             if not existing_catalog or file.name != "Assets.car":
                 shutil.copyfile(file, app / file.name)
-        shutil.copyfile(icon, app / icon.name)
+        shutil.copyfile(icon, app / "PS2AppleGameArtwork.png")
         with partial.open("rb") as stream:
             metadata = plistlib.load(stream)
         for key in ("CFBundleIcons", "CFBundleIcons~ipad"):

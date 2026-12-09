@@ -22,7 +22,8 @@ import builder
 from disc import DiscError, ISOImage, SECTOR
 from ee_discovery import code_segments, recover_entry
 from engine_source import ENGINE_ROOT
-from ipa import ARM64, DOWNHILL_UI, IOS, MH_EXECUTE, SHARED_UI, check_macho, export_ipa
+from game_art import make_game_art
+from ipa import ARM64, DOWNHILL_UI, IOS, MH_EXECUTE, SHARED_UI, check_macho, export_ipa, stage_game_info
 
 
 class AOTTests(unittest.TestCase):
@@ -617,6 +618,16 @@ class BackendTests(unittest.TestCase):
         export_ipa(app, output, "net.example.fixture", frontend="downhill")
         self.assertTrue(output.is_file())
 
+    def test_sideload_info_uses_full_game_title_region_and_serial(self):
+        info = {}
+        stage_game_info(info, "Game: The Sequel", "USA", "SLUS-12345")
+        self.assertEqual(info["CFBundleDisplayName"], "Game: The Sequel")
+        self.assertEqual(info["CFBundleName"], "Game: The Sequel")
+        self.assertEqual(info["CFBundleGetInfoString"], "Game: The Sequel · USA · SLUS-12345")
+        self.assertEqual(info["PS2AppleGameTitle"], "Game: The Sequel")
+        self.assertEqual(info["PS2AppleGameRegion"], "USA")
+        self.assertEqual(info["PS2AppleGameSerial"], "SLUS-12345")
+
     def test_reject_disc_in_ipa(self):
         app = fixture_app(self.path)
         (app / "game.iso").write_bytes(b"synthetic")
@@ -693,6 +704,9 @@ if args.action == "build":
                 self.assertEqual(builder.main(), 0)
         stage_icon.assert_called_once()
         self.assertEqual(stage_icon.call_args.args[0].name, "Fixture.app")
+        self.assertEqual(stage_icon.call_args.kwargs["title"], manifest["title"])
+        self.assertEqual(stage_icon.call_args.kwargs["region"], manifest["region"])
+        self.assertEqual(stage_icon.call_args.kwargs["serial"], "SLUS-12345")
         artifacts = list(destination.glob("*.ipa"))
         self.assertEqual(len(artifacts), 1)
         with zipfile.ZipFile(artifacts[0]) as package:
@@ -772,6 +786,18 @@ if args.action == 'generate':
             with contextlib.redirect_stdout(io.StringIO()) as result:
                 builder.check_update("skuza-oss/downhill-revived", "0.7.14", "Port source")
         self.assertIn("update available", result.getvalue())
+
+
+class GameArtTests(unittest.TestCase):
+    def test_game_icon_is_deterministic_1024px_png(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first, second = Path(directory) / "one.png", Path(directory) / "two.png"
+            make_game_art("Kingdom Hearts II", "USA", "SLUS-21005", first)
+            make_game_art("Kingdom Hearts II", "USA", "SLUS-21005", second)
+            data = first.read_bytes()
+            self.assertEqual(data, second.read_bytes())
+            self.assertTrue(data.startswith(bytes.fromhex("89504e470d0a1a0a")))
+            self.assertEqual(struct.unpack(">2I", data[16:24]), (1024, 1024))
 
 
 if __name__ == "__main__":

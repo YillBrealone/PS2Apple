@@ -416,8 +416,9 @@ def build(workspace: Path, profile: Profile, iso: Path, output: Path, *, embed_i
             progress(.33, "Building the game for iPhoneOS ARM64")
             run(recipe_command(profile, workspace, "build", manifest) + ["--iso", iso, "--elf", elf, "--app", result],
                 env=dict(os.environ, PS2APPLE_SHARED_IOS=str(BACKEND / "ios")))
-            progress(.91, "Packaging the PS2Apple icon and verifying the IPA")
-            stage_ps2apple_icon(result, MIN_IOS)
+            progress(.91, "Creating game-specific sideload art and verifying the IPA")
+            stage_ps2apple_icon(result, MIN_IOS, title=profile.data["title"],
+                                region=profile.data["region"], serial=profile.data["serial"])
             if embed_iso:
                 embedded_disc = result / "PS2AppleDisc.iso"
                 if embedded_disc.exists():
