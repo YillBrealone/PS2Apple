@@ -17,8 +17,9 @@ concurrency:
 
 jobs:
   build:
-    # PS2Apple's iOS toolchain currently requires an Apple Silicon macOS host.
-    runs-on: ${{ vars.PS2APPLE_MACOS_RUNNER || 'macos-15' }}
+    # Cross-compile the ARM64 iOS app on the standard Intel macOS runner to
+    # avoid GitHub's constrained hosted macOS ARM64 runner capacity.
+    runs-on: ${{ vars.PS2APPLE_MACOS_RUNNER || 'macos-15-intel' }}
     timeout-minutes: 360
     steps:
       - name: Check out PS2Apple
@@ -28,15 +29,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
-            echo "This workflow needs an Apple Silicon macOS runner. Set the PS2APPLE_MACOS_RUNNER repository variable to a compatible runner label." >&2
+          if [[ "$(uname -s)" != Darwin || "$(uname -m)" != x86_64 ]]; then
+            echo "This workflow requires the macos-15-intel runner. Set PS2APPLE_MACOS_RUNNER only to a compatible Intel macOS label." >&2
             exit 1
           fi
           echo "DEVELOPER_DIR=$(/usr/bin/xcode-select -p)" >> "$GITHUB_ENV"
           /usr/bin/xcodebuild -runFirstLaunch
 
       - name: Install build tools
-        run: brew install python@3.12 cmake ninja
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install python@3.12 cmake ninja rustup
+          echo "PYTHON_BIN=$(brew --prefix python@3.12)/bin/python3.12" >> "$GITHUB_ENV"
 
       - name: Download the ISO
         env:
@@ -49,7 +54,7 @@ jobs:
             echo "Enter an HTTPS ISO download URL when starting the workflow, or add the PS2_ISO_DOWNLOAD_URL Actions secret." >&2
             exit 1
           fi
-          download_host="$(python3 - <<'PY'
+          download_host="$("$PYTHON_BIN" - <<'PY'
           import os
           from urllib.parse import urlsplit
 
@@ -63,7 +68,7 @@ jobs:
           if [[ "$download_host" == "drive.google.com" || "$download_host" == "docs.google.com" ]]; then
             # Drive share links use a confirmation page for large files. gdown
             # handles the download flow and saves the ISO rather than the HTML page.
-            python=/opt/homebrew/opt/python@3.12/bin/python3.12
+            python="$PYTHON_BIN"
             venv="$RUNNER_TEMP/gdown-venv"
             "$python" -m venv "$venv"
             "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==5.2.0'
@@ -87,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/output"
-          /opt/homebrew/opt/python@3.12/bin/python3.12 -u Backend/builder.py build \
+          "$PYTHON_BIN" -u Backend/builder.py build \
             --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output" --embed-iso
 
       - name: Upload IPA artifact

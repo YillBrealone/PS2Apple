@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent.parent))
-from builder import BuildError, MIN_IOS, capture, checkout, output, progress, run  # noqa: E402
+from builder import BREW_PREFIX, BuildError, MIN_IOS, capture, checkout, output, progress, run  # noqa: E402
 from engine_source import RELEASE_VERSION  # noqa: E402
 from ipa import DOWNHILL_UI, check_macho  # noqa: E402
 from ios_deps import IOS_GAMEPAD_INFO, sdl_link_flags  # noqa: E402
@@ -27,12 +27,17 @@ WABT_VERSION = "1.0.42"
 WABT_CMAKE_PATCH = ROOT / "wabt-cmake-spaces.patch"
 SIMDE_REV = "71fd833d9666141edcd1d3c109a80e228303d8d7"
 SIMDE_WASI_PATCH = ROOT / "simde-wasi-float16.patch"
-RUSTUP = "/opt/homebrew/opt/rustup/bin/rustup"
+HOST_ARCH = os.uname().machine
+WASI_ARCH = "arm64" if HOST_ARCH in ("arm64", "aarch64") else "x86_64"
+RUSTUP = BREW_PREFIX / "opt/rustup/bin/rustup"
 RUST_VERSION = "1.97.1"
 RUST_TARGET = "aarch64-apple-ios"
-WASI_NAME = "wasi-sdk-34.0-arm64-macos"
+WASI_NAME = f"wasi-sdk-34.0-{WASI_ARCH}-macos"
 WASI_URL = f"https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/{WASI_NAME}.tar.gz"
-WASI_SHA256 = "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9"
+WASI_SHA256 = {
+    "arm64": "9c59398106b417f8f14913380fdf0097a8cc0ff4af9eb3ce0065a859e88d49e9",
+    "x86_64": "87d27fa8adc68dee59bfbf2e22a6d34ef717c34d6bf1d8af2a56fc929d9ce0eb",
+}[WASI_ARCH]
 PATCH = ROOT / "ios-arm64.patch"
 WASM_BUILD_PATCH = ROOT / "wasm-link-fail-fast.patch"
 IOS_RUNTIME_PATCH = ROOT / "ios-memory-startup.patch"
@@ -139,7 +144,7 @@ def wabt_tool(cache: Path, env: dict) -> Path:
     checkout(source, "https://github.com/WebAssembly/wabt.git", WABT_REV)
     apply_tool_patch(source, WABT_CMAKE_PATCH)
     cmake_install(source, install, {
-        "CMAKE_OSX_ARCHITECTURES": "arm64", "CMAKE_OSX_SYSROOT": "macosx",
+        "CMAKE_OSX_ARCHITECTURES": HOST_ARCH, "CMAKE_OSX_SYSROOT": "macosx",
         "BUILD_TESTS": "OFF", "BUILD_LIBWASM": "OFF",
         "CMAKE_DISABLE_FIND_PACKAGE_Git": "TRUE",
     }, env)
@@ -335,8 +340,8 @@ def main():
     parser.add_argument("--elf", type=Path)
     parser.add_argument("--app", type=Path)
     args = parser.parse_args()
-    if sys.platform != "darwin" or os.uname().machine != "arm64":
-        parser.error("The Downhill iOS port must be built on Apple Silicon macOS with Xcode.")
+    if sys.platform != "darwin" or HOST_ARCH not in ("arm64", "aarch64", "x86_64"):
+        parser.error("The Downhill iOS port must be built on Intel or Apple Silicon macOS with Xcode.")
     if args.action == "build" and (not args.iso or not args.elf or not args.app):
         parser.error("build requires --iso, --elf and --app")
     profile = json.loads(args.profile.read_text())

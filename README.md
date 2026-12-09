@@ -18,7 +18,7 @@ PS2Apple builds an iPhone or iPad app from a PlayStation 2 ISO. Choose a disc on
 
 ### Build in GitHub Actions (no Mac/PC needed)
 
-You can build an IPA on GitHub's hosted Apple Silicon macOS runner instead of running PS2Apple on a computer:
+You can build an IPA on GitHub's standard hosted Intel macOS runner, which cross-compiles the app for ARM64 iPhone and iPad devices:
 
 1. Make the repository **private** (or use a private fork) so the ISO download URL and generated game build are not exposed to the public. Never commit an ISO or signing credentials to the repository.
 2. Put your own legally dumped ISO at an HTTPS URL that the runner can download. You can paste that URL into the optional `iso_url` field each time you run the workflow, leaving both secrets blank if the link is publicly downloadable. If the host requires bearer-token authentication, add `PS2_ISO_DOWNLOAD_TOKEN` as a repository Actions secret. For a private or signed URL you do not want recorded in the run inputs, save the URL as the `PS2_ISO_DOWNLOAD_URL` Actions secret instead and leave the input blank.
@@ -27,7 +27,7 @@ You can build an IPA on GitHub's hosted Apple Silicon macOS runner instead of ru
 
 The cleanup workflow checks every five minutes and deletes the IPA build's entire Actions run—including its logs, inputs, and artifact—once the artifact is at least five hours old. GitHub's built-in artifact retention only supports whole days, so the cleanup is best-effort and GitHub may delay scheduled runs; it cannot guarantee deletion at exactly five hours. It also cannot remove copies already downloaded. Because this repository is public and the IPA now contains the full ISO, anyone can download and keep a copy while the artifact is available; deleting the run later cannot revoke copies. The URL entered in `iso_url` is also recorded in the run details. Use the `PS2_ISO_DOWNLOAD_URL` secret to avoid putting a sensitive URL in run inputs.
 
-This uses a hosted macOS runner, so GitHub plan eligibility, runner availability, build time, and Actions usage limits apply. The default `macos-15` runner must be Apple Silicon; the workflow checks this and fails with a clear message if that label is not ARM64 for your account. If needed, set the repository Actions variable `PS2APPLE_MACOS_RUNNER` to an available Apple Silicon macOS runner label. ISO downloads and generated artifacts follow the repository's access permissions. This workflow does not publish game files as a release.
+This uses GitHub's standard `macos-15-intel` hosted runner to cross-compile the ARM64 iOS app, avoiding the more capacity-constrained ARM64 runner pool. The workflow verifies the Intel runner and selects host-architecture-specific Homebrew and WASI SDK tools. If needed, set the repository Actions variable `PS2APPLE_MACOS_RUNNER` to another compatible Intel macOS runner label. ISO downloads and generated artifacts follow the repository's access permissions. This workflow does not publish game files as a release.
 
 ### Desktop updates
 

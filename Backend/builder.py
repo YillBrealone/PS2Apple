@@ -26,12 +26,14 @@ from port_search import port_references
 
 BACKEND = Path(__file__).resolve().parent
 WORKSPACE = Path.home() / "Library/Application Support/PS2 Native Easy Builder"
-BREW = Path("/opt/homebrew/bin/brew")
+HOST_ARCH = os.uname().machine if hasattr(os, "uname") else ""
+BREW_PREFIX = Path("/opt/homebrew") if HOST_ARCH in ("arm64", "aarch64") else Path("/usr/local")
+BREW = BREW_PREFIX / "bin/brew"
 TOOLS = {
-    "python@3.12": Path("/opt/homebrew/opt/python@3.12/bin/python3.12"),
-    "cmake": Path("/opt/homebrew/bin/cmake"),
-    "ninja": Path("/opt/homebrew/bin/ninja"),
-    "rustup": Path("/opt/homebrew/opt/rustup/bin/rustup"),
+    "python@3.12": BREW_PREFIX / "opt/python@3.12/bin/python3.12",
+    "cmake": BREW_PREFIX / "bin/cmake",
+    "ninja": BREW_PREFIX / "bin/ninja",
+    "rustup": BREW_PREFIX / "opt/rustup/bin/rustup",
 }
 PORT_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -214,19 +216,19 @@ def missing_tools(*, require_rust: bool = False) -> list[str]:
 
 
 def check_tools(*, require_rust: bool = False) -> dict[str, tuple[bool, str]]:
-    apple = sys.platform == "darwin" and os.uname().machine == "arm64"
+    macos = sys.platform == "darwin" and HOST_ARCH in ("arm64", "aarch64", "x86_64")
     available = BREW.is_file() and os.access(BREW, os.X_OK)
     missing = missing_tools(require_rust=require_rust)
     tool_names = "Python, CMake, Ninja and Rustup" if require_rust else "Python, CMake and Ninja"
     checks = {
-        "arm64": (apple, "Apple Silicon / ARM64" if apple else f"{sys.platform} / {os.uname().machine}"),
-        "homebrew": (available, "/opt/homebrew/bin/brew" if available else "Apple Silicon Homebrew is required."),
+        "host": (macos, f"macOS / {HOST_ARCH}" if macos else f"{sys.platform} / {HOST_ARCH}"),
+        "homebrew": (available, str(BREW) if available else f"{BREW} is required."),
         "xcode": (False, "Install full Xcode and open it once."),
         "sdk": (False, "An active iPhoneOS device SDK is required."),
         "compiler": (False, "The ARM64 iOS compiler probe requires Xcode and iPhoneOS SDK."),
         "tools": (not missing, f"{tool_names} available" if not missing else ", ".join(missing)),
     }
-    if not apple or not os.environ.get("DEVELOPER_DIR"):
+    if not macos or not os.environ.get("DEVELOPER_DIR"):
         return checks
     xcode = capture(["/usr/bin/xcodebuild", "-version"])
     first_launch = capture(["/usr/bin/xcodebuild", "-checkFirstLaunchStatus"])
@@ -278,8 +280,8 @@ def show_checks(checks):
 def ensure_tools(*, require_rust: bool = False):
     checks = check_tools(require_rust=require_rust)
     show_checks(checks)
-    if not checks["arm64"][0]:
-        raise BuildError("This build requires macOS on an Apple Silicon Mac.")
+    if not checks["host"][0]:
+        raise BuildError("This build requires macOS on an Apple Silicon or Intel Mac.")
     if not checks["xcode"][0] and os.environ.get("DEVELOPER_DIR"):
         run(["/usr/bin/xcodebuild", "-runFirstLaunch"])
         checks = check_tools(require_rust=require_rust)

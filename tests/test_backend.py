@@ -327,6 +327,15 @@ def fixture_app(base, platform=IOS):
 
 
 class BackendTests(unittest.TestCase):
+    def test_check_tools_accepts_intel_macos_as_an_ios_cross_compile_host(self):
+        with (patch.object(builder.sys, "platform", "darwin"), patch.object(builder, "HOST_ARCH", "x86_64"),
+              patch.object(builder, "BREW", Path("/usr/local/bin/brew")),
+              patch.object(Path, "is_file", return_value=True), patch.object(builder.os, "access", return_value=True),
+              patch.object(builder, "missing_tools", return_value=[]), patch.dict(os.environ, {"DEVELOPER_DIR": ""})):
+            checks = builder.check_tools()
+        self.assertTrue(checks["host"][0])
+        self.assertEqual(checks["homebrew"][1], "/usr/local/bin/brew")
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="PS2 Builder Test ")
         self.addCleanup(self.temporary.cleanup)
