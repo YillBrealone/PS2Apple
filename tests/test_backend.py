@@ -18,6 +18,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "Backend"))
 
+import aot_deps
 import builder
 from disc import DiscError, ISOImage, SECTOR
 from ee_discovery import code_segments, recover_entry
@@ -27,6 +28,16 @@ from ipa import ARM64, DOWNHILL_UI, IOS, MH_EXECUTE, SHARED_UI, check_macho, exp
 
 
 class AOTTests(unittest.TestCase):
+    def test_macos_wgpu_runtime_has_native_assets_for_both_host_architectures(self):
+        self.assertEqual(aot_deps.MAC_WGPU_ASSETS["aarch64"], (
+            "wgpu-macos-aarch64-release.zip",
+            "a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e",
+        ))
+        self.assertEqual(aot_deps.MAC_WGPU_ASSETS["x86_64"], (
+            "wgpu-macos-x86_64-release.zip",
+            "8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41",
+        ))
+
     @classmethod
     def setUpClass(cls):
         for name, slug in (("recipe", "generic"), ("bt3", "budokai-tenkaichi-3")):

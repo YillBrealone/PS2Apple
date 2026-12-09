@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import tempfile
 import zipfile
@@ -13,8 +14,11 @@ from engine_source import ENGINE_ROOT
 WGPU_VERSION = "v29.0.1.1"
 WGPU_SHA256 = "e36c9913b9e5095a530fa9121c50b16a4e3dd020e1eebf601f2f47ce24d56941"
 WGPU_FILE = "wgpu-ios-aarch64-release.zip"
-MAC_WGPU_SHA256 = "a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e"
-MAC_WGPU_FILE = "wgpu-macos-aarch64-release.zip"
+MAC_ARCH = "aarch64" if os.uname().machine in ("arm64", "aarch64") else "x86_64"
+MAC_WGPU_ASSETS = {
+    "aarch64": ("wgpu-macos-aarch64-release.zip", "a5797a37b1adf720bcd5dcffb291edbbd5b7b14be0a3874c28e6393a655a7a3e"),
+    "x86_64": ("wgpu-macos-x86_64-release.zip", "8e2f7378548ddd0e2cf21e7d864dda46e953f0af724855a33778b85ead206d41"),
+}
 WGPU_FILES = ("lib/libwgpu_native.a", "include/webgpu/webgpu.h", "include/webgpu/wgpu.h")
 
 
@@ -27,14 +31,14 @@ def engine_source() -> Path:
 
 def prepare_wgpu(tools: Path, *, mac: bool = False) -> Path:
     platform = "macos" if mac else "iphoneos"
-    archive_name = MAC_WGPU_FILE if mac else WGPU_FILE
-    expected_hash = MAC_WGPU_SHA256 if mac else WGPU_SHA256
-    target = tools / f"wgpu-{WGPU_VERSION}-{platform}-arm64"
+    archive_name, expected_hash = MAC_WGPU_ASSETS[MAC_ARCH] if mac else (WGPU_FILE, WGPU_SHA256)
+    target_arch = MAC_ARCH if mac else "arm64"
+    target = tools / f"wgpu-{WGPU_VERSION}-{platform}-{target_arch}"
     if all((target / name).is_file() for name in WGPU_FILES):
         return target
     with tempfile.TemporaryDirectory(prefix="metal-shaders-", dir=tools) as temporary:
         stage = Path(temporary)
-        archive = stage / WGPU_FILE
+        archive = stage / archive_name
         url = f"https://github.com/gfx-rs/wgpu-native/releases/download/{WGPU_VERSION}/{archive_name}"
         run(["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
              "--connect-timeout", "15", "--max-time", "180", "--output", archive, url])
