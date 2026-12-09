@@ -83,13 +83,27 @@ jobs:
           fi
           iso="$RUNNER_TEMP/input.iso"
           if [[ "$download_host" == "drive.google.com" || "$download_host" == "docs.google.com" ]]; then
-            # Drive share links use a confirmation page for large files. gdown
-            # handles the download flow and saves the ISO rather than the HTML page.
-            python="$PYTHON_BIN"
+            # Extract the file ID and let gdown handle Drive's confirmation page
+            # without relying on the CLI's removed --fuzzy option.
+            drive_file_id="$("$PYTHON_BIN" - "$ISO_URL" <<'PY'
+          import re
+          import sys
+          from urllib.parse import parse_qs, urlsplit
+
+          parts = urlsplit(sys.argv[1])
+          file_id = parse_qs(parts.query).get("id", [""])[0]
+          if not file_id:
+              match = re.search(r"/(?:file|document|spreadsheets|presentation)/d/([^/?]+)", parts.path)
+              file_id = match.group(1) if match else ""
+          if not file_id or not re.fullmatch(r"[A-Za-z0-9_-]+", file_id):
+              raise SystemExit("Could not find a valid Google Drive file ID in the URL.")
+          print(file_id)
+          PY
+          )"
             venv="$RUNNER_TEMP/gdown-venv"
-            "$python" -m venv "$venv"
+            "$PYTHON_BIN" -m venv "$venv"
             "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==6.5.2'
-            if ! "$venv/bin/gdown" --fuzzy "$ISO_URL" --output "$iso" 2>&1 | tee "$RUNNER_TEMP/gdown.log"; then
+            if ! "$venv/bin/gdown" "$drive_file_id" --output "$iso" 2>&1 | tee "$RUNNER_TEMP/gdown.log"; then
               detail="$("$PYTHON_BIN" -c 'from pathlib import Path; p=Path(__import__("sys").argv[1]); lines=p.read_text(errors="replace").splitlines(); print(" ".join("".join(c for c in line if c.isprintable()) for line in lines[-6:])[:1200])' "$RUNNER_TEMP/gdown.log")"
               detail="${detail//'%'/'%25'}"
               detail="${detail//$'\r'/'%0D'}"
