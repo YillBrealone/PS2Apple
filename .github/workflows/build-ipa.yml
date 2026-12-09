@@ -85,4 +85,6 @@ jobs:
           name: PS2Apple-unsigned-IPA
           path: output/*.ipa
           if-no-files-found: error
-          retention-days: 7
+          # GitHub's minimum artifact retention is one day; the scheduled
+          # cleanup workflow deletes this IPA's run and artifact after 5 hours.
+          retention-days: 1
