@@ -1,0 +1,48 @@
+name: Clean up IPA builds
+
+on:
+  # GitHub Actions artifact retention only supports whole days. Check frequently
+  # and delete the complete build run (logs, inputs, and IPA artifact) at 5h.
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  actions: write
+
+jobs:
+  remove-expired-ipa-runs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete IPA build runs older than five hours
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const cutoff = Date.now() - 5 * 60 * 60 * 1000;
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo, per_page: 100 }
+            );
+
+            const deletedRuns = new Set();
+            for (const artifact of artifacts) {
+              if (artifact.name !== 'PS2Apple-unsigned-IPA') continue;
+              if (Date.parse(artifact.created_at) > cutoff) continue;
+
+              const runId = artifact.workflow_run?.id;
+              if (runId && !deletedRuns.has(runId)) {
+                await github.rest.actions.deleteWorkflowRun({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  run_id: runId,
+                });
+                deletedRuns.add(runId);
+                core.info(`Deleted IPA build run ${runId} and its artifacts/logs.`);
+              } else if (!runId && !artifact.expired) {
+                await github.rest.actions.deleteArtifact({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  artifact_id: artifact.id,
+                });
+                core.info(`Deleted IPA artifact ${artifact.id}.`);
+              }
+            }
