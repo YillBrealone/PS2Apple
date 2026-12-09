@@ -88,7 +88,7 @@ jobs:
             python="$PYTHON_BIN"
             venv="$RUNNER_TEMP/gdown-venv"
             "$python" -m venv "$venv"
-            "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==5.2.0'
+            "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==6.5.2'
             if ! "$venv/bin/gdown" --fuzzy "$ISO_URL" --output "$iso" 2>&1 | tee "$RUNNER_TEMP/gdown.log"; then
               echo "::error title=Google Drive download::The provider downloader failed; inspect its step output and confirm the file is shared with anyone who has the link and is not blocked by a download quota."
               exit 1
