@@ -625,10 +625,12 @@ int main(int, char **) {
         MountedDisc mounted;
         MountedDisc *boot = &mounted;
         id<MTLDevice> metal = MTLCreateSystemDefaultDevice();
+        // Shadow of the Colossus is especially demanding: begin at 30 FPS / 1x
+        // output even on newer chips. The launcher preserves the user's saved choices.
+        const bool demandingTitle = [serial isEqualToString:@"SCUS-97472"] || [serial isEqualToString:@"SCES-53326"];
         // Apple7 and Apple8 include the A14 through A16 and M1/M2.
-        // Saved choices still take precedence in the shared launcher.
-        NSDictionary<NSString *, NSString *> *defaults = [metal supportsFamily:MTLGPUFamilyApple9] ?
-            nil : @{@"fps": @"30", @"output_resolution": @"reduced"};
+        NSDictionary<NSString *, NSString *> *defaults = demandingTitle || ![metal supportsFamily:MTLGPUFamilyApple9] ?
+            @{@"fps": @"30", @"output_resolution": @"reduced"} : nil;
         PS2DiscAccess *disc = PS2ShowLauncher(title, serial, documents, nil, defaults,
             ^(NSURL *selected, PS2LaunchResult finish) {
                 dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{

@@ -47,6 +47,7 @@ FFX_USA = ("SLUS-20312", "0fb25540f918e2ea0351a969b8a6267eb10ed5055b7057d30f3c84
 GH2_USA = ("SLUS-21447", "30152bfddac4d73a84ef1debc35fc89409b6cd485deb15f2bbf33d64a7871678")
 GH80_USA = ("SLUS-21586", "03cbbf4bc8163f5ce3279872c0ab6459553506f79693efa96b2c482d56f9408f")
 SHAOLIN_USA = ("SLUS-21087", "b1ed99d81b07969553ed2f9afaad4caed1bbeb637d53a369f4dafca8eedd2ab2")
+AUDIO_STRETCH_SERIALS = {"SCUS-97472", "SCES-53326"}  # Shadow of the Colossus editions
 EE_RECORDING_DISCS = (JAK_USA,)
 EE_WINDOW_DISCS = (*EE_RECORDING_DISCS, NARUTO_PAL, NARUTO4_USA, KINGDOM_USA, NFSU2_USA)
 IOP_CLOSE_DISCS = (NARUTO_PAL, NARUTO4_USA)
@@ -674,7 +675,7 @@ def bundle_info(profile: dict, *, general_probe: bool = False) -> dict:
         info["PS2AppleIOPCloseReturnsDescriptor"] = True
     if disc_id in MFIFO_DISCS:
         info["PS2AppleWaitForMFIFOData"] = True
-    if disc_id in (TOMB_USA, BLACK_USA, SHAOLIN_USA, BURNOUT3_USA):
+    if disc_id in (TOMB_USA, BLACK_USA, SHAOLIN_USA, BURNOUT3_USA) or profile["serial"] in AUDIO_STRETCH_SERIALS:
         info["PS2AppleStretchAudio"] = True
     if disc_id == TOMB_USA:
         info["PS2ApplePromptMissingRPC"] = TOMB_MISSING_RPC
