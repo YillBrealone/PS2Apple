@@ -60,10 +60,14 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${ISO_URL:-}" ]]; then
-            echo "Enter an HTTPS ISO download URL when starting the workflow, or add the PS2_ISO_DOWNLOAD_URL Actions secret." >&2
+            echo "::error title=Missing ISO URL::Enter an HTTPS ISO download URL when starting the workflow, or add the PS2_ISO_DOWNLOAD_URL Actions secret."
             exit 1
           fi
-          download_host="$("$PYTHON_BIN" - "$ISO_URL" <<'PY'
+          if [[ -z "${PYTHON_BIN:-}" || ! -x "$PYTHON_BIN" ]]; then
+            echo "::error title=Python setup failed::The configured Python executable is missing or not executable."
+            exit 1
+          fi
+          if ! download_host="$("$PYTHON_BIN" - "$ISO_URL" 2>"$RUNNER_TEMP/url-parse.err" <<'PY'
           import sys
           from urllib.parse import urlsplit
 
@@ -72,7 +76,11 @@ jobs:
               raise SystemExit("ISO URL must be an HTTPS URL without embedded credentials.")
           print(parts.hostname.lower())
           PY
-          )"
+          )"; then
+            parse_error="$(cat "$RUNNER_TEMP/url-parse.err" 2>/dev/null || true)"
+            echo "::error title=Invalid ISO URL::$parse_error"
+            exit 1
+          fi
           iso="$RUNNER_TEMP/input.iso"
           if [[ "$download_host" == "drive.google.com" || "$download_host" == "docs.google.com" ]]; then
             # Drive share links use a confirmation page for large files. gdown
@@ -81,7 +89,10 @@ jobs:
             venv="$RUNNER_TEMP/gdown-venv"
             "$python" -m venv "$venv"
             "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==5.2.0'
-            "$venv/bin/gdown" --fuzzy "$ISO_URL" --output "$iso"
+            if ! "$venv/bin/gdown" --fuzzy "$ISO_URL" --output "$iso" 2>&1 | tee "$RUNNER_TEMP/gdown.log"; then
+              echo "::error title=Google Drive download::The provider downloader failed; inspect its step output and confirm the file is shared with anyone who has the link and is not blocked by a download quota."
+              exit 1
+            fi
           else
             curl_args=(--fail --location --silent --show-error --retry 3 \
               --proto '=https' --proto-redir '=https' --tlsv1.2)
