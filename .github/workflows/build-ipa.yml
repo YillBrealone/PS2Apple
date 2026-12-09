@@ -37,6 +37,7 @@ jobs:
           /usr/bin/xcodebuild -runFirstLaunch
 
       - name: Set up Python
+        id: setup-python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -48,10 +49,11 @@ jobs:
           command -v brew
           cmake --version
           ninja --version
-          echo "PYTHON_BIN=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+          python --version
 
       - name: Download the ISO
         env:
+          PYTHON_BIN: ${{ steps.setup-python.outputs.python-path }}
           ISO_URL: ${{ inputs.iso_url || secrets.PS2_ISO_DOWNLOAD_URL }}
           ISO_DOWNLOAD_TOKEN: ${{ secrets.PS2_ISO_DOWNLOAD_TOKEN }}
         shell: bash
@@ -61,11 +63,11 @@ jobs:
             echo "Enter an HTTPS ISO download URL when starting the workflow, or add the PS2_ISO_DOWNLOAD_URL Actions secret." >&2
             exit 1
           fi
-          download_host="$("$PYTHON_BIN" - <<'PY'
-          import os
+          download_host="$("$PYTHON_BIN" - "$ISO_URL" <<'PY'
+          import sys
           from urllib.parse import urlsplit
 
-          parts = urlsplit(os.environ["ISO_URL"])
+          parts = urlsplit(sys.argv[1])
           if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
               raise SystemExit("ISO URL must be an HTTPS URL without embedded credentials.")
           print(parts.hostname.lower())
@@ -95,6 +97,7 @@ jobs:
 
       - name: Build unsigned IPA
         env:
+          PYTHON_BIN: ${{ steps.setup-python.outputs.python-path }}
           PS2_ISO_PATH: ${{ runner.temp }}/input.iso
         run: |
           set -euo pipefail
