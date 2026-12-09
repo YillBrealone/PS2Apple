@@ -45,6 +45,13 @@ class AOTTests(unittest.TestCase):
         ios_target = (self.bt3.ROOT / "ios/CMakeLists.txt").read_text()
         self.assertIn("${PS2APPLE_SHARED_IOS}/PS2Launcher.m", ios_target)
 
+    def test_shadow_of_the_colossus_enables_audio_time_stretch(self):
+        for serial in ("SCUS-97472", "SCES-53326"):
+            info = self.recipe.bundle_info({"serial": serial, "bootSHA256": "0" * 64,
+                                            "title": "Shadow of the Colossus",
+                                            "bundleID": "net.example.shadow"})
+            self.assertTrue(info["PS2AppleStretchAudio"], serial)
+
     def test_desktop_recorder_selects_the_macos_sdk(self):
         with tempfile.TemporaryDirectory() as directory:
             stage = Path(directory)
