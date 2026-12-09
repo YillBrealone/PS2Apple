@@ -77,7 +77,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/output"
           /opt/homebrew/opt/python@3.12/bin/python3.12 -u Backend/builder.py build \
-            --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output"
+            --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output" --embed-iso
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -88,3 +88,4 @@ jobs:
           # GitHub's minimum artifact retention is one day; the scheduled
           # cleanup workflow deletes this IPA's run and artifact after 5 hours.
           retention-days: 1
+          compression-level: 0

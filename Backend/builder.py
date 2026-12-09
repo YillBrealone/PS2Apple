@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -389,7 +390,7 @@ def setup(workspace: Path, profile: Profile):
         progress(1, "Dependencies ready")
 
 
-def build(workspace: Path, profile: Profile, iso: Path, output: Path):
+def build(workspace: Path, profile: Profile, iso: Path, output: Path, *, embed_iso: bool = False):
     if not profile.exports_ipa:
         raise BuildError(f"{profile.data['title']} needs a playable iPhoneOS runtime before IPA export. Use Generate Port Sources.")
     progress(.01, "Checking the ISO and output paths")
@@ -417,10 +418,18 @@ def build(workspace: Path, profile: Profile, iso: Path, output: Path):
                 env=dict(os.environ, PS2APPLE_SHARED_IOS=str(BACKEND / "ios")))
             progress(.91, "Packaging the PS2Apple icon and verifying the IPA")
             stage_ps2apple_icon(result, MIN_IOS)
+            if embed_iso:
+                embedded_disc = result / "PS2AppleDisc.iso"
+                if embedded_disc.exists():
+                    raise BuildError("The app bundle already contains a file named PS2AppleDisc.iso.")
+                shutil.copyfile(iso, embedded_disc)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
             target = output / f"{result.stem}-{profile.data['serial']}-{stamp}-{uuid.uuid4().hex[:6]}.ipa"
-            export_ipa(result, target, profile.data["bundleID"], frontend=profile.data.get("frontend", "shared"))
+            export_ipa(result, target, profile.data["bundleID"], frontend=profile.data.get("frontend", "shared"),
+                       include_disc=embed_iso)
             detail = "Unsigned iPhoneOS ARM64 IPA"
+            if embed_iso:
+                detail += " · PS2 ISO bundled"
             if profile.channel in ("general", "ios-preview", "research"):
                 detail += " · Device gameplay unverified"
             event("artifact", path=str(target), detail=detail)
@@ -512,6 +521,9 @@ def parse_args():
             sub.add_argument("--iso", type=Path, required=True)
         if action in ("build", "generate"):
             sub.add_argument("--output", type=Path, required=True)
+        if action == "build":
+            sub.add_argument("--embed-iso", action="store_true",
+                             help="include the original ISO in the app bundle and IPA")
         if action == "updates":
             sub.add_argument("--builder-repo")
     return parser.parse_args()
@@ -542,7 +554,7 @@ def main() -> int:
             identify_disc(args.workspace, args.iso, auto_aot=True)
         elif args.action == "build" and args.profile == "auto":
             profile = identify_disc(args.workspace, args.iso, auto_aot=True)
-            build(args.workspace, profile, args.iso, args.output)
+            build(args.workspace, profile, args.iso, args.output, embed_iso=args.embed_iso)
         elif args.action == "updates" and args.profile == "auto":
             check_updates(None, args.builder_repo)
         else:
@@ -552,7 +564,7 @@ def main() -> int:
             elif args.action == "setup":
                 setup(args.workspace, profile)
             elif args.action == "build":
-                build(args.workspace, profile, args.iso, args.output)
+                build(args.workspace, profile, args.iso, args.output, embed_iso=args.embed_iso)
             elif args.action == "generate":
                 generate_sources(args.workspace, profile, args.iso, args.output)
             else:
