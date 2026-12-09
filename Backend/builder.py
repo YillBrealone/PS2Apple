@@ -29,8 +29,9 @@ WORKSPACE = Path.home() / "Library/Application Support/PS2 Native Easy Builder"
 HOST_ARCH = os.uname().machine if hasattr(os, "uname") else ""
 BREW_PREFIX = Path("/opt/homebrew") if HOST_ARCH in ("arm64", "aarch64") else Path("/usr/local")
 BREW = BREW_PREFIX / "bin/brew"
+PYTHON_TOOL = Path(sys.executable) if sys.version_info >= (3, 12) else BREW_PREFIX / "opt/python@3.12/bin/python3.12"
 TOOLS = {
-    "python@3.12": BREW_PREFIX / "opt/python@3.12/bin/python3.12",
+    "python@3.12": PYTHON_TOOL,
     "cmake": BREW_PREFIX / "bin/cmake",
     "ninja": BREW_PREFIX / "bin/ninja",
     "rustup": BREW_PREFIX / "opt/rustup/bin/rustup",

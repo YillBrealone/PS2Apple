@@ -36,12 +36,19 @@ jobs:
           echo "DEVELOPER_DIR=$(/usr/bin/xcode-select -p)" >> "$GITHUB_ENV"
           /usr/bin/xcodebuild -runFirstLaunch
 
-      - name: Install build tools
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Verify build tools
         shell: bash
         run: |
           set -euo pipefail
-          brew install python@3.12 cmake ninja
-          echo "PYTHON_BIN=$(brew --prefix python@3.12)/bin/python3.12" >> "$GITHUB_ENV"
+          command -v brew
+          cmake --version
+          ninja --version
+          echo "PYTHON_BIN=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
 
       - name: Download the ISO
         env:
