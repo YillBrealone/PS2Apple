@@ -16,6 +16,17 @@ PS2Apple builds an iPhone or iPad app from a PlayStation 2 ISO. Choose a disc on
 2. Click **Choose ISO** and select your PS2 disc image and output folder. Click the build button after disc verification.
 3. Sign and install the IPA on an iPhone or iPad running iOS or iPadOS 18 or later. In the launcher, tap **Play**, then select the original ISO in **Files** on first launch. The launcher remembers the ISO and the game saves to its memory card.
 
+### Build in GitHub Actions (no Mac/PC needed)
+
+You can build an IPA on GitHub's hosted Apple Silicon macOS runner instead of running PS2Apple on a computer:
+
+1. Make the repository **private** (or use a private fork) so the ISO download URL and generated game build are not exposed to the public. Never commit an ISO or signing credentials to the repository.
+2. Put your own legally dumped ISO at an HTTPS URL that the runner can download. You can paste that URL into the optional `iso_url` field each time you run the workflow, leaving both secrets blank if the link is publicly downloadable. If the host requires bearer-token authentication, add `PS2_ISO_DOWNLOAD_TOKEN` as a repository Actions secret. For a private or signed URL you do not want recorded in the run inputs, save the URL as the `PS2_ISO_DOWNLOAD_URL` Actions secret instead and leave the input blank.
+3. Open **Actions → Build iOS IPA → Run workflow**, provide the URL if you are not using the secret, and start the run. The workflow detects the disc and builds the matching supported profile (or uses the automatic AOT route).
+4. When it finishes, download **PS2Apple-unsigned-IPA** from the run's **Artifacts** section. It expires after seven days. The IPA is unsigned; signing and installing it on an iPhone still require an iOS signing/install method.
+
+This uses a hosted macOS runner, so GitHub plan eligibility, runner availability, build time, and Actions usage limits apply. The default `macos-15` runner must be Apple Silicon; the workflow checks this and fails with a clear message if that label is not ARM64 for your account. If needed, set the repository Actions variable `PS2APPLE_MACOS_RUNNER` to an available Apple Silicon macOS runner label. ISO downloads and generated artifacts follow the repository's access permissions. This workflow does not publish game files as a release.
+
 ### Desktop updates
 
 Install the v1.0.1 download above once to enable future updates. PS2Apple checks GitHub for a newer release for your platform and shows a notice in the app. It verifies the download and installs it when you quit from a writable folder. Use **Restart to Update** to install sooner or change the automatic setting in **Updates**. [Changelog](CHANGELOG.md)

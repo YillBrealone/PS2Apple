@@ -1,0 +1,88 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      iso_url:
+        description: HTTPS download URL for your own PS2 ISO
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # PS2Apple's iOS toolchain currently requires an Apple Silicon macOS host.
+    runs-on: ${{ vars.PS2APPLE_MACOS_RUNNER || 'macos-15' }}
+    timeout-minutes: 360
+    steps:
+      - name: Check out PS2Apple
+        uses: actions/checkout@v4
+
+      - name: Verify runner and Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
+            echo "This workflow needs an Apple Silicon macOS runner. Set the PS2APPLE_MACOS_RUNNER repository variable to a compatible runner label." >&2
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$(/usr/bin/xcode-select -p)" >> "$GITHUB_ENV"
+          /usr/bin/xcodebuild -runFirstLaunch
+
+      - name: Install build tools
+        run: brew install python@3.12 cmake ninja
+
+      - name: Download the ISO
+        env:
+          ISO_URL: ${{ inputs.iso_url || secrets.PS2_ISO_DOWNLOAD_URL }}
+          ISO_DOWNLOAD_TOKEN: ${{ secrets.PS2_ISO_DOWNLOAD_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ISO_URL:-}" ]]; then
+            echo "Enter an HTTPS ISO download URL when starting the workflow, or add the PS2_ISO_DOWNLOAD_URL Actions secret." >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          url = os.environ["ISO_URL"]
+          parts = urlsplit(url)
+          if parts.scheme != "https" or not parts.hostname or parts.username or parts.password:
+              raise SystemExit("ISO URL must be an HTTPS URL without embedded credentials.")
+          PY
+          iso="$RUNNER_TEMP/input.iso"
+          curl_args=(--fail --location --silent --show-error --retry 3 \
+            --proto '=https' --proto-redir '=https' --tlsv1.2)
+          if [[ -n "${ISO_DOWNLOAD_TOKEN:-}" ]]; then
+            curl_args+=(--header "Authorization: Bearer $ISO_DOWNLOAD_TOKEN")
+          fi
+          curl "${curl_args[@]}" "$ISO_URL" --output "$iso"
+          if [[ ! -s "$iso" ]]; then
+            echo "The downloaded ISO is empty." >&2
+            exit 1
+          fi
+
+      - name: Build unsigned IPA
+        env:
+          PS2_ISO_PATH: ${{ runner.temp }}/input.iso
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          /opt/homebrew/opt/python@3.12/bin/python3.12 -u Backend/builder.py build \
+            --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PS2Apple-unsigned-IPA
+          path: output/*.ipa
+          if-no-files-found: error
+          retention-days: 7
