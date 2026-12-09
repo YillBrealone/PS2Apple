@@ -48,6 +48,14 @@ class AOTTests(unittest.TestCase):
             spec.loader.exec_module(module)
             setattr(cls, name, module)
 
+    def test_only_slow_probe_hosts_extend_timeout_on_progress(self):
+        uname = type("Uname", (), {"machine": "x86_64"})()
+        with patch.object(self.recipe.sys, "platform", "darwin"), patch.object(self.recipe.os, "uname", return_value=uname):
+            self.assertTrue(self.recipe.slow_probe_host())
+        uname = type("Uname", (), {"machine": "arm64"})()
+        with patch.object(self.recipe.sys, "platform", "darwin"), patch.object(self.recipe.os, "uname", return_value=uname):
+            self.assertFalse(self.recipe.slow_probe_host())
+
     def test_compiler_source_is_bundled(self):
         self.assertEqual(self.recipe.engine_source(), ENGINE_ROOT)
         self.assertTrue((ENGINE_ROOT / "recomp/main.cpp").is_file())

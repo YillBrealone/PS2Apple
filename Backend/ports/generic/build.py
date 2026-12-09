@@ -380,14 +380,19 @@ def probe(executable: Path, iso: Path, stage: Path, checkpoints: tuple[int, ...]
     return BootProbe(False, reason or "The boot probe did not report a complete run.")
 
 
+def slow_probe_host() -> bool:
+    return sys.platform == "win32" or (sys.platform == "darwin" and os.uname().machine == "x86_64")
+
+
 def run_boot_probe(command, env, stage: Path, log: Path, frames: int, timeout: float) -> int:
     event("boot-progress", current=0, total=frames)
     reported = 0
     start = time.monotonic()
     deadline = start + timeout
-    # The Windows probe uses software GS. Allow it to finish on slower
-    # hardware as long as guest frames advance, with a separate total limit.
-    windows_limit = start + max(3 * timeout, frames / 3) if sys.platform == "win32" else None
+    # Software rendering and Intel macOS hosts can need longer for a full AOT
+    # boot. Let active guest-frame progress extend the idle timeout, but cap the
+    # total probe duration so a stalled or deadlocked game still fails promptly.
+    progress_limit = start + max(3 * timeout, frames / 3) if slow_probe_host() else None
     try:
         with log.open("wb") as stream, subprocess.Popen(
                 command, env=env, cwd=stage, stdout=stream, stderr=subprocess.STDOUT) as child:
@@ -406,8 +411,8 @@ def run_boot_probe(command, env, stage: Path, log: Path, frames: int, timeout: f
                             if reported < current <= frames:
                                 reported = current
                                 event("boot-progress", current=current, total=frames)
-                                if windows_limit is not None:
-                                    deadline = min(windows_limit, time.monotonic() + timeout)
+                                if progress_limit is not None:
+                                    deadline = min(progress_limit, time.monotonic() + timeout)
                             break
                     if returncode is not None:
                         return returncode
