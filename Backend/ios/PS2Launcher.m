@@ -233,6 +233,7 @@ static BOOL PS2Enabled(NSString *value)
         NSString *value = values[i], *label = labels[i];
         UIAction *action = [UIAction actionWithTitle:label image:nil identifier:value handler:^(UIAction *selected) {
             weakSelf.values[key] = value;
+            if ([key isEqualToString:@"DHD_ASPECT"]) weakSelf.values[@"_screen_mode_user_set"] = @"1";
             [weakButton setTitle:label forState:UIControlStateNormal];
             for (UIAction *item in weakButton.menu.children)
                 item.state = item == selected ? UIMenuElementStateOn : UIMenuElementStateOff;
@@ -272,7 +273,7 @@ static BOOL PS2Enabled(NSString *value)
         [self choice:@"Graphics backend" key:@"graphics_backend" values:@[@"metal", @"compatibility"]
               labels:@[@"Metal GPU", @"Compatibility"] fallback:@"metal"];
         [self choice:@"Screen mode" key:@"DHD_ASPECT" values:@[@"wide", @"stretch", @"4:3", @"16:9", @"pixels"]
-              labels:@[@"Fit screen", @"Fullscreen · stretch", @"Original 4:3", @"16:9", @"Pixel perfect"] fallback:@"wide"];
+              labels:@[@"Fit screen", @"Fullscreen · stretch", @"Original 4:3", @"16:9 · Larger", @"Pixel perfect"] fallback:@"16:9"];
         [self choice:@"Output resolution" key:@"output_resolution" values:@[@"display", @"reduced"]
               labels:@[@"Match display", @"Reduced · 1×"] fallback:@"reduced"];
         [self choice:@"Image filtering" key:@"DHD_PRESENT_FILTER" values:@[@"linear", @"point"]
@@ -520,10 +521,13 @@ PS2DiscAccess *PS2ShowLauncher(NSString *title, NSString *serial, NSURL *directo
         controller.values = [defaults mutableCopy] ?: [NSMutableDictionary dictionary];
         NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:SettingsKey];
         if (saved) [controller.values addEntriesFromDictionary:saved];
+        if ([saved[@"DHD_ASPECT"] isEqualToString:@"4:3"] &&
+            ![saved[@"_screen_mode_user_set"] isEqualToString:@"1"])
+            controller.values[@"DHD_ASPECT"] = @"16:9";
         NSDictionary *fallbacks = @{@"fps":@"60", @"vsync":@"1", @"perf_counter":@"0", @"touch_enabled":@"1",
             @"touch_stick":@"fixed", @"touch_with_pad":@"hide", @"touch_opacity":@"60", @"touch_size":@"auto",
             @"touch_analog_size":@"large", @"touch_auto_hide":@"1", @"graphics_backend":@"metal", @"output_resolution":@"reduced",
-            @"DHD_ASPECT":@"4:3", @"DHD_PRESENT_FILTER":@"linear", @"stick_dead_zone":@"game"};
+            @"DHD_ASPECT":@"16:9", @"DHD_PRESENT_FILTER":@"linear", @"stick_dead_zone":@"game"};
         for (NSString *key in fallbacks)
             if (![controller.values[key] isKindOfClass:NSString.class]) controller.values[key] = fallbacks[key];
         for (NSString *key in @[@"touch_enabled", @"touch_auto_hide", @"vsync", @"perf_counter"])
