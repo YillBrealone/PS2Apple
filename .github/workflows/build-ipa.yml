@@ -90,7 +90,12 @@ jobs:
             "$python" -m venv "$venv"
             "$venv/bin/python" -m pip install --quiet --disable-pip-version-check 'gdown==6.5.2'
             if ! "$venv/bin/gdown" --fuzzy "$ISO_URL" --output "$iso" 2>&1 | tee "$RUNNER_TEMP/gdown.log"; then
-              echo "::error title=Google Drive download::The provider downloader failed; inspect its step output and confirm the file is shared with anyone who has the link and is not blocked by a download quota."
+              detail="$("$PYTHON_BIN" -c 'from pathlib import Path; p=Path(__import__("sys").argv[1]); lines=p.read_text(errors="replace").splitlines(); print(" ".join("".join(c for c in line if c.isprintable()) for line in lines[-6:])[:1200])' "$RUNNER_TEMP/gdown.log")"
+              detail="${detail//'%'/'%25'}"
+              detail="${detail//$'\r'/'%0D'}"
+              detail="${detail//$'\n'/'%0A'}"
+              echo "::error title=Google Drive downloader response::$detail"
+              echo "::error title=Google Drive access::Confirm the file is shared with anyone who has the link and is not blocked by a download quota."
               exit 1
             fi
           else
