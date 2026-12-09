@@ -132,8 +132,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/output"
-          "$PYTHON_BIN" -u Backend/builder.py build \
-            --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output" --embed-iso
+          if ! "$PYTHON_BIN" -u Backend/builder.py build \
+            --profile auto --iso "$PS2_ISO_PATH" --output "$GITHUB_WORKSPACE/output" --embed-iso \
+            2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            detail="$("$PYTHON_BIN" -c 'from pathlib import Path; import sys; lines=Path(sys.argv[1]).read_text(errors="replace").splitlines(); print(" ".join("".join(c for c in line if c.isprintable()) for line in lines[-12:])[:1200])' "$RUNNER_TEMP/build.log")"
+            detail="${detail//'%'/'%25'}"
+            detail="${detail//$'\r'/'%0D'}"
+            detail="${detail//$'\n'/'%0A'}"
+            echo "::error title=IPA build diagnostics::$detail"
+            exit 1
+          fi
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
