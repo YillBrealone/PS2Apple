@@ -626,6 +626,19 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(list(self.path.glob("*.partial")), [])
 
+    def test_embedded_iso_is_packaged_only_when_explicitly_enabled(self):
+        app = fixture_app(self.path)
+        disc = b"synthetic PS2 ISO data" * 32
+        (app / "PS2AppleDisc.iso").write_bytes(disc)
+        target = self.path / "Fixture.ipa"
+        with self.assertRaisesRegex(ValueError, "disc or BIOS"):
+            export_ipa(app, target, "net.example.fixture")
+        export_ipa(app, target, "net.example.fixture", include_disc=True)
+        with zipfile.ZipFile(target) as archive:
+            info = archive.getinfo("Payload/Fixture.app/PS2AppleDisc.iso")
+            self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+            self.assertEqual(archive.read(info), disc)
+
     def test_cancelled_workspace_releases_lock(self):
         with builder.workspace_lock(self.path):
             with self.assertRaisesRegex(builder.BuildError, "Another build"):
@@ -672,7 +685,7 @@ if args.action == "build":
         self.assertTrue(match["ok"])
         log = io.StringIO()
         args = ["builder.py", "--workspace", str(self.path), "build", "--profile", "fixture", "--iso", str(self.iso),
-                "--output", str(destination)]
+                "--output", str(destination), "--embed-iso"]
         with patch.object(builder, "ensure_tools"), patch.object(builder, "stage_ps2apple_icon") as stage_icon, \
              patch.dict(builder.TOOLS, {"python@3.12": Path(sys.executable)}), \
              patch.object(sys, "argv", args), patch.object(builder.signal, "signal"):
@@ -682,6 +695,9 @@ if args.action == "build":
         self.assertEqual(stage_icon.call_args.args[0].name, "Fixture.app")
         artifacts = list(destination.glob("*.ipa"))
         self.assertEqual(len(artifacts), 1)
+        with zipfile.ZipFile(artifacts[0]) as package:
+            bundled_disc = package.getinfo("Payload/Fixture.app/PS2AppleDisc.iso")
+            self.assertEqual(package.read(bundled_disc), self.iso.read_bytes())
         self.assertIn('"kind": "artifact"', log.getvalue())
         self.assertEqual(list((self.path / "Jobs").iterdir()), [])
 

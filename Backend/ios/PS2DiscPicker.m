@@ -7,12 +7,14 @@ static NSString *const DiscBookmarkKey = @"PS2AppleDiscBookmark";
 @interface PS2DiscAccess ()
 @property(nonatomic, strong, readwrite) NSURL *URL;
 @property(nonatomic, strong) NSData *bookmark;
+@property(nonatomic) BOOL bundled;
 @property(nonatomic, strong) dispatch_semaphore_t finished;
 @end
 
 @implementation PS2DiscAccess
 - (void)remember
 {
+    if (self.bundled) return;
     if (self.bookmark) [NSUserDefaults.standardUserDefaults setObject:self.bookmark forKey:DiscBookmarkKey];
     else fprintf(stderr, "[disc] the Files provider could not create a bookmark; select the ISO again on the next launch\n");
 }
@@ -48,13 +50,16 @@ static void PS2OpenDisc(NSURL *url, PS2DiscSelection completion)
                     NSNumber *regularFile = nil;
                     if (![readingURL getResourceValue:&regularFile forKey:NSURLIsRegularFileKey error:NULL] ||
                         !regularFile.boolValue) return;
-                    NSData *bookmark = [url bookmarkDataWithOptions:NSURLBookmarkCreationMinimalBookmark
+                    NSString *bundlePath = NSBundle.mainBundle.bundlePath;
+                    BOOL bundled = [url.path hasPrefix:[bundlePath stringByAppendingString:@"/"]];
+                    NSData *bookmark = bundled ? nil : [url bookmarkDataWithOptions:NSURLBookmarkCreationMinimalBookmark
                         includingResourceValuesForKeys:nil relativeToURL:nil error:NULL];
                     opened = YES;
                     dispatch_async(dispatch_get_main_queue(), ^{
                         PS2DiscAccess *disc = [[PS2DiscAccess alloc] init];
                         disc.URL = readingURL;
                         disc.bookmark = bookmark;
+                        disc.bundled = bundled;
                         disc.finished = finished;
                         completion(disc, nil);
                     });
@@ -77,7 +82,8 @@ static void PS2OpenDisc(NSURL *url, PS2DiscSelection completion)
 @implementation PS2DiscPicker
 - (BOOL)hasSavedDisc
 {
-    return [NSUserDefaults.standardUserDefaults objectForKey:DiscBookmarkKey] != nil;
+    return [NSBundle.mainBundle URLForResource:@"PS2AppleDisc" withExtension:@"iso"] != nil ||
+           [NSUserDefaults.standardUserDefaults objectForKey:DiscBookmarkKey] != nil;
 }
 
 - (void)forgetSavedDisc
@@ -87,6 +93,11 @@ static void PS2OpenDisc(NSURL *url, PS2DiscSelection completion)
 
 - (void)openSavedDisc:(PS2DiscSelection)completion
 {
+    NSURL *bundledDisc = [NSBundle.mainBundle URLForResource:@"PS2AppleDisc" withExtension:@"iso"];
+    if (bundledDisc) {
+        PS2OpenDisc(bundledDisc, completion);
+        return;
+    }
     NSData *bookmark = [NSUserDefaults.standardUserDefaults objectForKey:DiscBookmarkKey];
     if (![bookmark isKindOfClass:NSData.class]) {
         completion(nil, nil);

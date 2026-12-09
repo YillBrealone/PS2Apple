@@ -123,10 +123,14 @@ def verify_app(app: Path, bundle_id: str, *, frontend: str = "shared") -> str:
     return name
 
 
-def export_ipa(app: Path, target: Path, bundle_id: str, *, frontend: str = "shared") -> None:
+def export_ipa(app: Path, target: Path, bundle_id: str, *, frontend: str = "shared",
+               include_disc: bool = False) -> None:
     if app.suffix != ".app" or app.is_symlink():
         raise ValueError("The port did not produce a staged .app directory.")
     executable = verify_app(app, bundle_id, frontend=frontend)
+    bundled_disc = app / "PS2AppleDisc.iso"
+    if include_disc and not bundled_disc.is_file():
+        raise ValueError("The IPA was asked to include a PS2 ISO, but PS2AppleDisc.iso is missing from the app.")
     prefix = f"Payload/{app.name}/"
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".ps2-build-", suffix=".partial", dir=target.parent)
@@ -137,20 +141,23 @@ def export_ipa(app: Path, target: Path, bundle_id: str, *, frontend: str = "shar
                 if path.is_symlink():
                     raise ValueError(f"Unexpected symbolic link in the app bundle: {path.name}")
                 if path.is_file():
-                    if path.suffix.lower() in (".iso", ".chd", ".bios"):
+                    relative = path.relative_to(app).as_posix()
+                    is_bundled_disc = include_disc and relative == "PS2AppleDisc.iso"
+                    if path.suffix.lower() in (".iso", ".chd", ".bios") and not is_bundled_disc:
                         raise ValueError(f"Unexpected disc or BIOS file in the app bundle: {path.name}")
-                    name = prefix + path.relative_to(app).as_posix()
+                    name = prefix + relative
+                    compression = zipfile.ZIP_STORED if is_bundled_disc else zipfile.ZIP_DEFLATED
                     if os.name == "nt":
                         # Windows file attributes have no Unix execute bit.
                         # Preserve it explicitly for the app's Mach-O in the IPA.
                         entry = zipfile.ZipInfo.from_file(path, name)
                         entry.create_system = 3
                         entry.external_attr = (stat.S_IFREG | (0o755 if name == prefix + executable else 0o644)) << 16
-                        entry.compress_type = zipfile.ZIP_DEFLATED
+                        entry.compress_type = compression
                         with path.open("rb") as source, archive.open(entry, "w") as destination:
                             shutil.copyfileobj(source, destination)
                     else:
-                        archive.write(path, name)
+                        archive.write(path, name, compress_type=compression)
         with zipfile.ZipFile(temporary) as archive:
             damaged = archive.testzip()
             if damaged:
